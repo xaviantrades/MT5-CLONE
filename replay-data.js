@@ -12,7 +12,7 @@ export function parseMarketCsv(source) {
   const lines = source.replace(/^\uFEFF/, "").split(/\r?\n/).filter(line => line.trim());
   if (lines.length < 2) throw new Error("The CSV file has no data rows.");
 
-  const headers = splitCsvLine(lines[0]).map(value => value.trim().toUpperCase());
+  const headers = splitCsvLine(lines[0]).map(value => value.trim().replace(/[<>]/g, "").toUpperCase());
   const index = name => headers.indexOf(name);
   const rows = [];
 
