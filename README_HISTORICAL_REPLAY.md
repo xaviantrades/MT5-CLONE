@@ -39,10 +39,10 @@ Timestamp must be ISO-8601 with timezone or a Unix timestamp in seconds/millisec
 - Historical candles before the replay start remain visible
 - Play, pause, seek and speed controls
 - Kampala, London, New York and UTC time display
-- DST-aware IANA timezone formatting
+- DST-aware IANA timezone formatting and selected-zone replay start input
 - EMA, SMA and confirmed 2-left/2-right fractals
-- Daily and 4-hour high/low calculations
-- Basic horizontal, vertical, trendline and Fibonacci drawing tools
+- Daily, 4-hour, 1-hour, 30-minute and 15-minute high/low calculations
+- Horizontal/vertical lines, trendlines, triangles, rectangles and Fibonacci drawing tools
 - Historical news CSV/JSON import and chart event markers
 
 ## News data
