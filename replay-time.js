@@ -35,3 +35,18 @@ export function sessionIsActive(timestamp, session) {
   const [eh, em] = session.end.split(":").map(Number);
   return minute >= sh * 60 + sm && minute < eh * 60 + em;
 }
+
+/** Convert a wall-clock time in an IANA zone to its UTC instant, including DST. */
+export function localDateTimeToUtc(dateText, timeText, timeZone) {
+  const [year, month, day] = dateText.split("-").map(Number);
+  const [hour, minute] = timeText.split(":").map(Number);
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0);
+  let guess = target;
+  // Iteratively correct the guess by comparing its zoned wall-clock fields.
+  for (let i = 0; i < 4; i++) {
+    const p = zonedParts(guess, timeZone);
+    const represented = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    guess += target - represented;
+  }
+  return guess;
+}
