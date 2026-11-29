@@ -10,6 +10,10 @@ const chart=LightweightCharts.createChart(el,{width:el.clientWidth,height:el.cli
 const series=chart.addCandlestickSeries({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
 let data=null,symbol="",tf="1m",rows=[],history=[],active=null,news=[],newsMarkers=[],userTimeMarkers=[],userDrawMarkers=[],drawMode="none",anchors=[],overlay=[],drawSeries=[],drawPriceLines=[];
 const store=new DrawingStore(),clock=new ReplayClock(onRecord,onState);clock.setSpeed($("speed").value);
+el.style.position="relative";
+const markerCanvas=document.createElement("canvas");
+markerCanvas.style.cssText="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5";
+el.appendChild(markerCanvas);
 function msg(t){$("message").textContent=t}
 function dateInput(ms){const parts=new Intl.DateTimeFormat("en-GB",{timeZone:$("timezone").value,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms));const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute}
 function fromInput(v){const [date,time]=v.split("T");return localDateTimeToUtc(date,time,$("timezone").value)}
@@ -23,7 +27,33 @@ function line(points,color,target=overlay){if(!points.length)return;const s=char
 function indicators(){clearOverlay();const d=dForIndicators();if($("showMA").checked)line(movingAverage(d,20,"EMA"),"#e8bd56");if($("showSMA").checked)line(movingAverage(d,50,"SMA"),"#58a6e7");if($("showDaily").checked)levels(d,86400,"#d6a44b");if($("showH4").checked)levels(d,14400,"#9a83d7");if($("showH1").checked)levels(d,3600,"#63a7d5");if($("showM30").checked)levels(d,1800,"#7fbf9a");if($("showM15").checked)levels(d,900,"#c28cbd");setChartMarkers()}
 function levels(d,p,c){const g=periodHighLow(d,p);line(g.map(x=>({time:x.time,value:x.high})),c);line(g.map(x=>({time:x.time,value:x.low})),c)}
 function newsDraw(){newsMarkers=$("showNews").checked?news.map(n=>({time:Math.floor(n.time/1000),position:"aboveBar",color:n.impact==="high"?"#ef5350":n.impact==="medium"?"#e6bd61":"#58a6e7",shape:"circle",text:n.currency+" "+n.title.slice(0,16)})):[];setChartMarkers()}
-function setChartMarkers(){let markers=[...newsMarkers,...userTimeMarkers,...userDrawMarkers];if($("showFractals").checked){const f=fractals(dForIndicators());markers.push(...f.highs.map(x=>({time:x.time,position:"aboveBar",color:"#ef7777",shape:"arrowDown",text:"F"})),...f.lows.map(x=>({time:x.time,position:"belowBar",color:"#63c59a",shape:"arrowUp",text:"F"})))}series.setMarkers(markers.sort((a,b)=>a.time-b.time))}
+function setChartMarkers(){let markers=[...newsMarkers,...userTimeMarkers,...userDrawMarkers];if($("showFractals").checked){const f=fractals(dForIndicators());markers.push(...f.highs.map(x=>({time:x.time,position:"aboveBar",color:"#ef7777",shape:"arrowDown",text:"F"})),...f.lows.map(x=>({time:x.time,position:"belowBar",color:"#63c59a",shape:"arrowUp",text:"F"})))}series.setMarkers(markers.sort((a,b)=>a.time-b.time));drawVerticalOverlays()}
+function getSessionIntervals(){
+ if(!data)return [];
+ const configs=[
+  {enabled:$("showLondonSession").checked,zone:"Europe/London",start:$("londonStart").value,end:$("londonEnd").value,color:"rgba(57,134,200,.10)",line:"#3986c8",label:"London"},
+  {enabled:$("showNewYorkSession").checked,zone:"America/New_York",start:$("newYorkStart").value,end:$("newYorkEnd").value,color:"rgba(214,139,67,.10)",line:"#d68b43",label:"New York"}
+ ];
+ const intervals=[],first=new Date(data.start-86400000),last=new Date(data.end+86400000);
+ for(const cfg of configs){if(!cfg.enabled)continue;for(let day=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth(),first.getUTCDate()));day<=last;day.setUTCDate(day.getUTCDate()+1)){const date=day.toISOString().slice(0,10),start=localDateTimeToUtc(date,cfg.start,cfg.zone),end=localDateTimeToUtc(date,cfg.end,cfg.zone);if(end>data.start&&start<data.end)intervals.push({...cfg,start,end})}}
+ return intervals;
+}
+function drawVerticalOverlays(){
+ if(!markerCanvas)return;
+ const width=el.clientWidth,height=el.clientHeight,dpr=window.devicePixelRatio||1;
+ markerCanvas.width=Math.round(width*dpr);markerCanvas.height=Math.round(height*dpr);
+ const ctx=markerCanvas.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+ const plotHeight=Math.max(0,height-28),scale=chart.timeScale();
+ for(const session of getSessionIntervals()){
+  const x1=scale.timeToCoordinate(Math.floor(session.start/1000)),x2=scale.timeToCoordinate(Math.floor(session.end/1000));
+  if(x1===null||x2===null)continue;
+  ctx.fillStyle=session.color;ctx.fillRect(x1,0,x2-x1,plotHeight);
+  ctx.strokeStyle=session.line;ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x1,0);ctx.lineTo(x1,plotHeight);ctx.moveTo(x2,0);ctx.lineTo(x2,plotHeight);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=session.line;ctx.font="11px Arial";ctx.fillText(session.label,x1+4,14);
+ }
+ const verticals=[...newsMarkers,...userTimeMarkers,...userDrawMarkers];
+ for(const marker of verticals){const x=scale.timeToCoordinate(marker.time);if(x===null)continue;ctx.strokeStyle=marker.color||"#e5b84b";ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,plotHeight);ctx.stroke();ctx.setLineDash([])}
+}
 function clearDrawingVisuals(){drawSeries.forEach(s=>chart.removeSeries(s));drawSeries=[];drawPriceLines.forEach(p=>series.removePriceLine(p));drawPriceLines=[];userDrawMarkers=[]}
 function renderDrawings(){clearDrawingVisuals();for(const item of store.items){const color=item.style?.color||"#e5b84b";if(item.type==="hline"){drawPriceLines.push(series.createPriceLine({price:item.points[0].price,color,lineWidth:item.style?.width||2,title:"H"}))}else if(item.type==="vline"){userDrawMarkers.push({time:item.points[0].time,position:"aboveBar",color,shape:"square",text:"V"})}else if(item.type==="trend"){line(item.points.map(p=>({time:p.time,value:p.price})),color,drawSeries)}else if(item.type==="triangle"){const p=item.points;for(const pair of [[p[0],p[1]],[p[1],p[2]],[p[2],p[0]]])line(pair.map(q=>({time:q.time,value:q.price})),color,drawSeries)}else if(item.type==="rectangle"){const p=item.points,a=p[0],b=p[1],corners=[{time:a.time,price:a.price},{time:b.time,price:a.price},{time:b.time,price:b.price},{time:a.time,price:b.price},{time:a.time,price:a.price}];line(corners.map(q=>({time:q.time,value:q.price})),color,drawSeries)}else if(item.type==="fib"){const hi=Math.max(item.points[0].price,item.points[1].price),lo=Math.min(item.points[0].price,item.points[1].price);[0,.236,.382,.5,.618,.786,1].forEach(k=>line(item.points.map(p=>({time:p.time,value:hi-(hi-lo)*k})),color,drawSeries))}}setChartMarkers()}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -53,4 +83,4 @@ $("addMarker").onclick=()=>{
  }
  userTimeMarkers=markers;indicators();msg("Added "+markers.length+" DST-aware daily time markers.");
 };
-window.onresize=()=>chart.applyOptions({width:el.clientWidth,height:el.clientHeight});$("play").disabled=true;$("pause").disabled=true;
+["showLondonSession","showNewYorkSession","londonStart","londonEnd","newYorkStart","newYorkEnd"].forEach(id=>$(id).addEventListener("change",drawVerticalOverlays));chart.timeScale().subscribeVisibleLogicalRangeChange(drawVerticalOverlays);window.onresize=()=>{chart.applyOptions({width:el.clientWidth,height:el.clientHeight});drawVerticalOverlays()};$("play").disabled=true;$("pause").disabled=true;
