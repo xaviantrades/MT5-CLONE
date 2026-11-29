@@ -120,9 +120,14 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
-  const filename = url.pathname === "/" || url.pathname === "/index.html"
-    ? "index.html" : url.pathname === "/candles.js" ? "candles.js" : null;
-  if (!filename) {
+  // Only expose known static files; this also serves the modular replay UI.
+  const staticFiles = new Set([
+    "index.html", "candles.js", "replay-app.js", "replay-data.js",
+    "replay-candles.js", "replay-clock.js", "replay-time.js",
+    "replay-indicators.js", "replay-news.js", "replay-drawings.js"
+  ]);
+  const filename = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).slice(1);
+  if (!staticFiles.has(filename)) {
     response.writeHead(404);
     response.end("Not found");
     return;
