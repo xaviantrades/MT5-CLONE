@@ -1,14 +1,14 @@
 import {loadMarketFile,parseMarketCsv} from "./replay-data.js";
 import {buildCandles,timeframeSeconds,updateCandle} from "./replay-candles.js";
 import {ReplayClock} from "./replay-clock.js";
-import {formatMarketTime} from "./replay-time.js";
+import {formatMarketTime,localDateTimeToUtc} from "./replay-time.js";
 import {movingAverage,fractals,periodHighLow} from "./replay-indicators.js";
 import {parseNews} from "./replay-news.js";
 import {DrawingStore} from "./replay-drawings.js";
 const $=id=>document.getElementById(id),el=$("chart");
-const chart=LightweightCharts.createChart(el,{width:el.clientWidth,height:el.clientHeight,layout:{background:{color:"#0b111b"},textColor:"#a9b8ca"},grid:{vertLines:{color:"#1b2737"},horzLines:{color:"#1b2737"}},timeScale:{timeVisible:true,secondsVisible:true},rightPriceScale:{borderColor:"#34445a"}});
+const chart=LightweightCharts.createChart(el,{width:el.clientWidth,height:el.clientHeight,layout:{background:{color:"#0b111b"},textColor:"#a9b8ca"},grid:{vertLines:{color:"#1b2737"},horzLines:{color:"#1b2737"}},timeScale:{timeVisible:true,secondsVisible:true,tickMarkFormatter:(time)=>formatMarketTime(Number(time)*1000,$("timezone").value)},rightPriceScale:{borderColor:"#34445a"}});
 const series=chart.addCandlestickSeries({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
-let data=null,symbol="",tf="1m",rows=[],history=[],active=null,news=[],newsMarkers=[],drawMode="none",anchors=[],overlay=[];
+let data=null,symbol="",tf="1m",rows=[],history=[],active=null,news=[],newsMarkers=[],userTimeMarkers=[],drawMode="none",anchors=[],overlay=[];
 const store=new DrawingStore(),clock=new ReplayClock(onRecord,onState);
 function msg(t){$("message").textContent=t}
 function dateInput(ms){const d=new Date(ms-new Date(ms).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)}
@@ -20,7 +20,7 @@ function onState(s){$("play").disabled=s.running||!data;$("pause").disabled=!s.r
 function dForIndicators(){return active?[...history,active]:history}
 function clearOverlay(){overlay.forEach(x=>chart.removeSeries(x));overlay=[]}
 function line(points,color){if(!points.length)return;const s=chart.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false});s.setData(points);overlay.push(s)}
-function indicators(){clearOverlay();const d=dForIndicators();if($("showMA").checked)line(movingAverage(d,20,"EMA"),"#e8bd56");if($("showSMA").checked)line(movingAverage(d,50,"SMA"),"#58a6e7");if($("showDaily").checked)levels(d,86400,"#d6a44b");if($("showH4").checked)levels(d,14400,"#9a83d7");if($("showFractals").checked){const f=fractals(d);series.setMarkers([...f.highs.map(x=>({time:x.time,position:"aboveBar",color:"#ef7777",shape:"arrowDown",text:"F"})),...f.lows.map(x=>({time:x.time,position:"belowBar",color:"#63c59a",shape:"arrowUp",text:"F"})),...newsMarkers].sort((a,b)=>a.time-b.time))}else series.setMarkers(newsMarkers)}
+function indicators(){clearOverlay();const d=dForIndicators();if($("showMA").checked)line(movingAverage(d,20,"EMA"),"#e8bd56");if($("showSMA").checked)line(movingAverage(d,50,"SMA"),"#58a6e7");if($("showDaily").checked)levels(d,86400,"#d6a44b");if($("showH4").checked)levels(d,14400,"#9a83d7");if($("showFractals").checked){const f=fractals(d);series.setMarkers([...f.highs.map(x=>({time:x.time,position:"aboveBar",color:"#ef7777",shape:"arrowDown",text:"F"})),...f.lows.map(x=>({time:x.time,position:"belowBar",color:"#63c59a",shape:"arrowUp",text:"F"})),...newsMarkers,...userTimeMarkers].sort((a,b)=>a.time-b.time))}else series.setMarkers([...newsMarkers,...userTimeMarkers].sort((a,b)=>a.time-b.time))}
 function levels(d,p,c){const g=periodHighLow(d,p);line(g.map(x=>({time:x.time,value:x.high})),c);line(g.map(x=>({time:x.time,value:x.low})),c)}
 function newsDraw(){if(!$("showNews").checked){newsMarkers=[];series.setMarkers([]);return}newsMarkers=news.map(n=>({time:Math.floor(n.time/1000),position:"aboveBar",color:n.impact==="high"?"#ef5350":n.impact==="medium"?"#e6bd61":"#58a6e7",shape:"circle",text:n.currency+" "+n.title.slice(0,16)}));series.setMarkers(newsMarkers)}
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -33,11 +33,21 @@ $("symbol").onchange=()=>{symbol=$("symbol").value;rebuild(fromInput($("startDat
 $("applyTf").onclick=()=>{try{tf=$("timeframe").value;timeframeSeconds(tf);rebuild(fromInput($("startDate").value))}catch(x){msg(x.message)}};
 $("startReplay").onclick=()=>rebuild(fromInput($("startDate").value));$("play").onclick=()=>clock.play();$("pause").onclick=()=>clock.pause();$("speed").onchange=()=>clock.setSpeed($("speed").value);
 $("progress").onchange=e=>{if(!data)return;const i=Math.floor(Number(e.target.value)/1000*rows.length);if(rows[i])rebuild(rows[i].timestamp)};
-$("timezone").onchange=()=>{$("clock").textContent=formatMarketTime(clock.state().timestamp,$("timezone").value);renderNews()};
+$("timezone").onchange=()=>{$("clock").textContent=formatMarketTime(clock.state().timestamp,$("timezone").value);chart.applyOptions({timeScale:{tickMarkFormatter:(time)=>formatMarketTime(Number(time)*1000,$("timezone").value)}});renderNews()};
 document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab,.tabview").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active");chart.applyOptions({width:el.clientWidth,height:el.clientHeight})});
 document.querySelectorAll("[data-draw]").forEach(b=>b.onclick=()=>setDraw(b.dataset.draw));chart.subscribeClick(drawClick);
 $("clearDrawings").onclick=()=>{store.clear();msg("Drawing definitions cleared. Reload to clear displayed objects.")};
 $("newsFile").onchange=async e=>{try{const f=e.target.files[0];news=parseNews(await f.text(),f.name);renderNews();msg("Imported "+news.length+" news events")}catch(x){msg(x.message)}};
 $("showNews").onchange=newsDraw;["showFractals","showMA","showSMA","showDaily","showH4"].forEach(id=>$(id).onchange=indicators);
-$("addMarker").onclick=()=>msg("Daily timezone-aware session markers are planned for the next development stage.");
+$("addMarker").onclick=()=>{
+ if(!data){msg("Load market data first.");return}
+ const zone=$("markerZone").value,clockTime=$("markerTime").value;
+ const first=new Date(data.start-86400000),last=new Date(data.end+86400000);
+ const markers=[];
+ for(let day=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth(),first.getUTCDate()));day<=last;day.setUTCDate(day.getUTCDate()+1)){
+  const date=day.toISOString().slice(0,10),stamp=localDateTimeToUtc(date,clockTime,zone);
+  if(stamp>=data.start&&stamp<=data.end)markers.push({time:Math.floor(stamp/1000),position:"aboveBar",color:"#b18be0",shape:"square",text:clockTime+" "+zone.split("/").pop()});
+ }
+ userTimeMarkers=markers;indicators();msg("Added "+markers.length+" DST-aware daily time markers.");
+};
 window.onresize=()=>chart.applyOptions({width:el.clientWidth,height:el.clientHeight});$("play").disabled=true;$("pause").disabled=true;
