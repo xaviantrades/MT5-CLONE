@@ -8,7 +8,7 @@ export function parseNews(text, filename = "") {
     return data.map(normalizeEvent).filter(Boolean).sort((a, b) => a.time - b.time);
   }
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
-  const headers = splitCsvLine(lines.shift()).map(x => x.trim().replace(/^"|"$ /g, ""));
+  const headers = splitCsvLine(lines.shift()).map(x => x.trim().replaceAll('"', ""));
   return lines.map(line => {
     const cells = splitCsvLine(line);
     const raw = Object.fromEntries(headers.map((h, i) => [h, (cells[i] || "").replace(/^"|"$/g, "")]));
