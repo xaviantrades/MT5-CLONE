@@ -8,7 +8,7 @@ import {DrawingStore} from "./replay-drawings.js";
 const $=id=>document.getElementById(id),el=$("chart");
 const chart=LightweightCharts.createChart(el,{width:el.clientWidth,height:el.clientHeight,layout:{background:{color:"#0b111b"},textColor:"#a9b8ca"},grid:{vertLines:{color:"#1b2737"},horzLines:{color:"#1b2737"}},timeScale:{timeVisible:true,secondsVisible:true,tickMarkFormatter:(time)=>formatMarketTime(Number(time)*1000,$("timezone").value)},rightPriceScale:{borderColor:"#34445a"}});
 const series=chart.addCandlestickSeries({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
-let data=null,symbol="",tf="1m",rows=[],history=[],active=null,news=[],newsMarkers=[],userTimeMarkers=[],userDrawMarkers=[],drawMode="none",anchors=[],overlay=[],drawSeries=[],drawPriceLines=[];
+let data=null,symbol="",tf="1m",rows=[],history=[],active=null,news=[],newsMarkers=[],userTimeMarkers=[],userDrawMarkers=[],levelSegments=[],drawMode="none",anchors=[],overlay=[],drawSeries=[],drawPriceLines=[];
 const store=new DrawingStore(),clock=new ReplayClock(onRecord,onState);clock.setSpeed($("speed").value);
 el.style.position="relative";
 const markerCanvas=document.createElement("canvas");
@@ -24,8 +24,8 @@ function onState(s){$("play").disabled=s.running||!data;$("pause").disabled=!s.r
 function dForIndicators(){return active?[...history,active]:history}
 function clearOverlay(){overlay.forEach(x=>chart.removeSeries(x));overlay=[]}
 function line(points,color,target=overlay){if(!points.length)return;const s=chart.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false});s.setData(points);target.push(s)}
-function indicators(){clearOverlay();const d=dForIndicators();if($("showMA").checked)line(movingAverage(d,20,"EMA"),"#e8bd56");if($("showSMA").checked)line(movingAverage(d,50,"SMA"),"#58a6e7");if($("showDaily").checked)levels(d,86400,"#d6a44b");if($("showH4").checked)levels(d,14400,"#9a83d7");if($("showH1").checked)levels(d,3600,"#63a7d5");if($("showM30").checked)levels(d,1800,"#7fbf9a");if($("showM15").checked)levels(d,900,"#c28cbd");setChartMarkers()}
-function levels(d,p,c){const g=periodHighLow(d,p);line(g.map(x=>({time:x.time,value:x.high})),c);line(g.map(x=>({time:x.time,value:x.low})),c)}
+function indicators(){clearOverlay();levelSegments=[];const d=dForIndicators();if($("showMA").checked)line(movingAverage(d,20,"EMA"),"#e8bd56");if($("showSMA").checked)line(movingAverage(d,50,"SMA"),"#58a6e7");if($("showDaily").checked)levels(d,86400,"#d6a44b");if($("showH4").checked)levels(d,14400,"#9a83d7");if($("showH1").checked)levels(d,3600,"#63a7d5");if($("showM30").checked)levels(d,1800,"#7fbf9a");if($("showM15").checked)levels(d,900,"#c28cbd");setChartMarkers()}
+function levels(d,p,c){const g=periodHighLow(d,p);for(const item of g)levelSegments.push({time:item.time,end:item.time+p,high:item.high,low:item.low,color:c})}
 function newsDraw(){newsMarkers=$("showNews").checked?news.map(n=>({time:Math.floor(n.time/1000),position:"aboveBar",color:n.impact==="high"?"#ef5350":n.impact==="medium"?"#e6bd61":"#58a6e7",shape:"circle",text:n.currency+" "+n.title.slice(0,16)})):[];setChartMarkers()}
 function setChartMarkers(){let markers=[...newsMarkers,...userTimeMarkers,...userDrawMarkers];if($("showFractals").checked){const f=fractals(dForIndicators());markers.push(...f.highs.map(x=>({time:x.time,position:"aboveBar",color:"#ef7777",shape:"arrowDown",text:"F"})),...f.lows.map(x=>({time:x.time,position:"belowBar",color:"#63c59a",shape:"arrowUp",text:"F"})))}series.setMarkers(markers.sort((a,b)=>a.time-b.time));drawVerticalOverlays()}
 function getSessionIntervals(){
@@ -50,6 +50,14 @@ function drawVerticalOverlays(){
   ctx.fillStyle=session.color;ctx.fillRect(x1,0,x2-x1,plotHeight);
   ctx.strokeStyle=session.line;ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x1,0);ctx.lineTo(x1,plotHeight);ctx.moveTo(x2,0);ctx.lineTo(x2,plotHeight);ctx.stroke();ctx.setLineDash([]);
   ctx.fillStyle=session.line;ctx.font="11px Arial";ctx.fillText(session.label,x1+4,14);
+ }
+ for(const segment of levelSegments){
+  const x1=scale.timeToCoordinate(segment.time),x2=scale.timeToCoordinate(segment.end);
+  if(x1===null||x2===null)continue;
+  const yHigh=series.priceToCoordinate(segment.high),yLow=series.priceToCoordinate(segment.low);
+  ctx.strokeStyle=segment.color;ctx.lineWidth=1;ctx.setLineDash([]);
+  if(yHigh!==null){ctx.beginPath();ctx.moveTo(x1,yHigh);ctx.lineTo(x2,yHigh);ctx.stroke()}
+  if(yLow!==null){ctx.beginPath();ctx.moveTo(x1,yLow);ctx.lineTo(x2,yLow);ctx.stroke()}
  }
  const verticals=[...newsMarkers,...userTimeMarkers,...userDrawMarkers];
  for(const marker of verticals){const x=scale.timeToCoordinate(marker.time);if(x===null)continue;ctx.strokeStyle=marker.color||"#e5b84b";ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,plotHeight);ctx.stroke();ctx.setLineDash([])}
