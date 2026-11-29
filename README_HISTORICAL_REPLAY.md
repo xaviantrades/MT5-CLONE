@@ -41,8 +41,8 @@ Timestamp must be ISO-8601 with timezone or a Unix timestamp in seconds/millisec
 - Kampala, London, New York and UTC time display
 - DST-aware IANA timezone formatting and selected-zone replay start input
 - EMA, SMA and confirmed 2-left/2-right fractals
-- Daily, 4-hour, 1-hour, 30-minute and 15-minute high/low calculations
-- Horizontal/vertical lines, trendlines, triangles, rectangles and Fibonacci drawing tools
+- Daily, 4-hour, 1-hour, 30-minute and 15-minute horizontal high/low levels
+- Horizontal/vertical lines, trendlines, triangles, rectangles and Fibonacci drawing tools with local persistence
 - Historical news CSV/JSON import and chart event markers
 
 ## News data
