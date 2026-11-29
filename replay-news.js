@@ -10,7 +10,7 @@ export function parseNews(text, filename = "") {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
   const headers = lines.shift().split(",").map(x => x.trim().replace(/^"|"$/g, ""));
   return lines.map(line => {
-    const cells = line.split(",");
+    const cells = splitCsvLine(line);
     const raw = Object.fromEntries(headers.map((h, i) => [h, (cells[i] || "").replace(/^"|"$/g, "")]));
     return normalizeEvent(raw);
   }).filter(Boolean).sort((a, b) => a.time - b.time);
@@ -32,4 +32,10 @@ function normalizeEvent(raw) {
 export function newsInRange(events, from, to, currencies = []) {
   return events.filter(e => e.time >= from && e.time <= to &&
     (!currencies.length || currencies.includes(e.currency)));
+}
+
+function splitCsvLine(line) {
+  const cells=[]; let value="",quoted=false;
+  for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){value+='"';i++}else if(ch==='"'){quoted=!quoted}else if(ch===","&&!quoted){cells.push(value);value=""}else value+=ch}
+  cells.push(value);return cells;
 }
