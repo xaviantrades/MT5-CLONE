@@ -126,7 +126,7 @@ const server = http.createServer(async (request, response) => {
     "replay-candles.js", "replay-clock.js", "replay-time.js",
     "replay-indicators.js", "replay-news.js", "replay-drawings.js"
   ]);
-  const filename = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).replace(/^\\/+/, "");
+  const filename = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).slice(1);
   if (!staticFiles.has(filename)) {
     response.writeHead(404);
     response.end("Not found");
